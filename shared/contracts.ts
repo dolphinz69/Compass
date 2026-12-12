@@ -22,7 +22,10 @@ export const evaluateInput = z.strictObject({
   consent: z.literal(true),
 });
 const criterion = z.object({
-  description: line(235), zero: line(235), one: line(235), two: line(235),
+  description: line(235).describe('Observable understanding of a concept, relationship, application or justification.'),
+  zero: line(235).describe('No correct evidence. Vocabulary alone or repetition of the question earns zero.'),
+  one: line(235).describe('A specific, correct but incomplete claim, inference or application.'),
+  two: line(235).describe('Evidence sufficient to demonstrate the entire criterion, including equivalent reasoning.'),
 });
 const generatedQuestion = z.object({
   dimension: z.enum(dimensions), prompt: line(900), concept: line(100), sourceQuote: line(300),
@@ -36,8 +39,10 @@ export const evaluated = z.object({
   reviews: z.array(z.object({
     id: line(30),
     criteria: z.array(z.object({
-      id: line(30), score: z.number().int().min(0).max(2), explanation: line(440),
-      quote: z.string().max(220),
+      id: line(30),
+      quote: z.string().max(220).describe('Exact contiguous student text supporting the awarded points. Empty if zero.'),
+      explanation: line(440).describe('What the quoted text establishes for this criterion and what, if anything, is missing.'),
+      score: z.number().int().min(0).max(2),
     })).length(2),
     evidence: line(440), missing: line(440), misconceptions: z.array(line(220)).max(3),
     feedback: line(500), practice: line(500),

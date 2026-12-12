@@ -31,7 +31,10 @@ function answerRequest(token: string) {
 const reviews = dimensions.map((_, i) => ({
   id: 'q' + i, evidence: 'Uses the ordering', missing: 'Explain the other direction', misconceptions: [],
   feedback: 'Explain both directions', practice: 'Trace a four-item list',
-  criteria: [0, 1].map(j => ({ id: 'q' + i + 'c' + j, score: j + 1, explanation: 'Explains order', quote: j ? 'Order lets us' : 'Invented quote' })),
+  criteria: [0, 1].map(j => ({
+    id: 'q' + i + 'c' + j, score: j ? 2 : 0, explanation: j ? 'Connects order to elimination' : 'No relevant evidence',
+    quote: j ? 'Order lets us remove the wrong half.' : '',
+  })),
 }));
 
 test('structured generation hides private fields until evaluation against the authoritative rubric', async () => {
@@ -48,7 +51,23 @@ test('structured generation hides private fields until evaluation against the au
   const result = await evaluateAssessment(answerRequest(attempt.token), checkingModel);
   assert.equal(result.questions[0].reference, 'Private reference answer');
   assert.equal(result.reviews[0].criteria[0].quote, '');
-  assert.equal(result.reviews[0].criteria[1].quote, 'Order lets us');
+  assert.equal(result.reviews[0].criteria[1].quote, 'Order lets us remove the wrong half.');
+});
+
+test('positive scores require exact answer evidence and zero reviews report its absence', async () => {
+  const attempt = await createAttempt();
+  const request = answerRequest(attempt.token);
+  for (const quote of ['Invented quote', '', ' ']) {
+    const invalid = structuredClone(reviews);
+    invalid[0].criteria[1].quote = quote;
+    await assert.rejects(evaluateAssessment(request, modelReply({ reviews: invalid })), /invalid_model_response/);
+  }
+  const zero = structuredClone(reviews);
+  zero[0].criteria[1].score = 0;
+  const result = await evaluateAssessment(request, modelReply({ reviews: zero }));
+  assert.match(result.reviews[0].evidence, /^No relevant evidence/);
+  assert.deepEqual(result.reviews[0].criteria.map(criterion => criterion.quote), ['', '']);
+  assert.equal(result.reviews[1].criteria[1].score, 2);
 });
 
 test('grounding, dimension coverage and insufficient material are checked', async () => {

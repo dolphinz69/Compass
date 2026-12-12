@@ -82,7 +82,7 @@ npm.cmd run test:browser -- --live
 npm.cmd run verify:grading
 ```
 
-The live checks call the model and consume quota. They verify model access and structured output across disciplines using biology and history examples, the full browser journey, and how a fixed rubric scores correct, partial, incorrect and irrelevant answers.
+The live checks call the model and consume quota. They verify structured output across disciplines, the full browser journey, and how a fixed economics rubric scores correct, partial, incorrect, irrelevant, keyword-only and instruction-like responses. The grading check also repeats two cases to check consistency.
 
 ## GitHub and Vercel
 
