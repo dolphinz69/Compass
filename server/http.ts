@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ApiError } from './gemini';
-import { requireAiAccess } from './access';
+import { ApiError } from './gemini.js';
+import { requireAiAccess } from './access.js';
 
 const maxBytes = 160_000;
 const requests = new Map<string, { count: number; expires: number }>();

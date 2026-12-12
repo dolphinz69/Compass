@@ -1,6 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { z } from 'zod';
-import { defaultModel } from '../shared/contracts';
+import { defaultModel } from '../shared/contracts.js';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }

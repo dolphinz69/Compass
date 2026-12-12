@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { ApiError } from './gemini';
+import { ApiError } from './gemini.js';
 
 const validSecret = (value: string | undefined) => /^[a-f0-9]{64}$/i.test(value ?? '');
 const hosted = () => process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';

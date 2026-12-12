@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
-import generate from './api/assessments/generate';
-import evaluate from './api/assessments/evaluate';
-import status from './api/assessments/status';
+import generate from './api/assessments/generate.js';
+import evaluate from './api/assessments/evaluate.js';
+import status from './api/assessments/status.js';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');

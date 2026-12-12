@@ -140,6 +140,10 @@ test('HTTP validates origin and size, reports quota, and enforces local rate lim
 test('hosted API fails closed and verifies demo credentials before executing a request', async () => {
   const oldVercel = process.env.VERCEL;
   const oldDemoToken = process.env.COMPASS_DEMO_ACCESS_TOKEN;
+  const oldAssessmentSecret = process.env.ASSESSMENT_TOKEN_SECRET;
+  const assessmentSecret = 'aB'.repeat(32);
+  const token = 'Cd'.repeat(32);
+  process.env.ASSESSMENT_TOKEN_SECRET = assessmentSecret;
   process.env.VERCEL = '1';
   delete process.env.COMPASS_DEMO_ACCESS_TOKEN;
   let invocations = 0;
@@ -154,19 +158,29 @@ test('hosted API fails closed and verifies demo credentials before executing a r
   try {
     assert.deepEqual(aiStatus(), { configured: false, accessRequired: false });
     assert.equal((await post()).status, 503);
-    process.env.COMPASS_DEMO_ACCESS_TOKEN = process.env.ASSESSMENT_TOKEN_SECRET;
+    process.env.COMPASS_DEMO_ACCESS_TOKEN = assessmentSecret.toLowerCase();
     assert.equal((await post()).status, 503);
-    const token = '22'.repeat(32);
     process.env.COMPASS_DEMO_ACCESS_TOKEN = token;
     assert.deepEqual(aiStatus(), { configured: true, accessRequired: true });
+    for (const name of ['ASSESSMENT_TOKEN_SECRET', 'COMPASS_DEMO_ACCESS_TOKEN']) {
+      const valid = process.env[name]!;
+      for (const invalid of [
+        valid.slice(1), valid + '0', 'G' + valid.slice(1), ' ' + valid, valid + '\n', '0x' + valid.slice(2),
+      ]) {
+        process.env[name] = invalid;
+        assert.deepEqual(aiStatus(), { configured: false, accessRequired: false });
+      }
+      process.env[name] = valid;
+    }
     assert.equal((await post()).status, 401);
     assert.equal((await post('33'.repeat(32))).status, 401);
     assert.equal(invocations, 0);
-    assert.equal((await post(token)).status, 200);
+    assert.equal((await post(token.toUpperCase())).status, 200);
     assert.equal(invocations, 1);
   } finally {
     if (oldVercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = oldVercel;
     if (oldDemoToken === undefined) delete process.env.COMPASS_DEMO_ACCESS_TOKEN; else process.env.COMPASS_DEMO_ACCESS_TOKEN = oldDemoToken;
+    if (oldAssessmentSecret === undefined) delete process.env.ASSESSMENT_TOKEN_SECRET; else process.env.ASSESSMENT_TOKEN_SECRET = oldAssessmentSecret;
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });

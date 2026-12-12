@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { dimensions, evaluated, evaluateInput, generated, generateInput, type AssessmentQuestion } from '../shared/contracts';
-import { ApiError, callGemini, modelId, type StructuredModel } from './gemini';
+import { dimensions, evaluated, evaluateInput, generated, generateInput, type AssessmentQuestion } from '../shared/contracts.js';
+import { ApiError, callGemini, modelId, type StructuredModel } from './gemini.js';
 
 type Sealed = { version: 1; expires: number; questions: AssessmentQuestion[]; model: string };
 const expiry = 2 * 60 * 60 * 1000;
