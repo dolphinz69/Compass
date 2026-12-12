@@ -14,7 +14,7 @@ Compass is a hackathon prototype for university students who want to check what 
 
 ## Key features
 
-- **AI-powered assessment** from a text PDF, TXT file or pasted excerpt. Gemini generates three grounded questions and evaluates the written responses against question-specific criteria after submission.
+- **AI-powered assessment across academic disciplines** from a text PDF, TXT file or pasted excerpt. Gemini detects the subject by default. Learners can select a suggested subject or enter their own, with optional difficulty and focus settings. Gemini adapts the three grounded questions and written-response rubrics to the discipline and material.
 - **Understanding profile** with an overall score, radar chart, dimension breakdown, confidence comparison, and a recommended practice task. Learners can expand the rubric, references and feedback.
 - **Curated offline practice** in programming, mathematics and economics, with guided self-assessment and an automatically graded objective item.
 - **Local learning history** with comparable progress for attempts on the same curated topic and rubric version.
@@ -82,7 +82,7 @@ npm.cmd run test:browser -- --live
 npm.cmd run verify:grading
 ```
 
-The live checks call the model and consume quota. They verify model access and structured output, the full browser journey, and how a fixed rubric scores correct, partial, incorrect and irrelevant answers.
+The live checks call the model and consume quota. They verify model access and structured output across disciplines using biology and history examples, the full browser journey, and how a fixed rubric scores correct, partial, incorrect and irrelevant answers.
 
 ## GitHub and Vercel
 

@@ -153,6 +153,7 @@ try {
   await page.getByRole('button', { name: 'Start AI assessment' }).click();
   await page.getByRole('button', { name: /AI-powered assessment/ }).waitFor();
   assert.equal(await page.getByRole('button', { name: /AI-powered assessment/ }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getByLabel('Subject', { exact: true }).inputValue(), 'auto');
   const upload = page.getByLabel('Choose a PDF or TXT file');
   await upload.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Plain text notes') });
   await page.waitForFunction(() => (document.querySelector('textarea') as HTMLTextAreaElement)?.value === 'Plain text notes');
@@ -230,7 +231,10 @@ try {
     const payload = route.request().postDataJSON();
     assert.equal(payload.source, 'Binary search uses sorted order.');
     assert.equal(payload.consent, true);
-    await route.fulfill({ json: { questions, token: 'opaque-test-token' } });
+    assert.equal(payload.subject, 'Computer Science');
+    assert.equal(payload.difficulty, 'Advanced');
+    assert.equal(payload.focus, 'Search invariants');
+    await route.fulfill({ json: { questions, subject: 'Computer Science', token: 'opaque-test-token' } });
   });
   let evaluateCalls = 0;
   await page.route('**/api/assessments/evaluate', async route => {
@@ -246,6 +250,10 @@ try {
     } });
   });
   await material().fill('Binary search uses sorted order.');
+  await page.getByLabel('Subject', { exact: true }).selectOption('custom');
+  await page.getByLabel(/Custom subject/).fill('Computer Science');
+  await page.getByLabel('Difficulty').selectOption('Advanced');
+  await page.getByLabel(/Focus area/).fill('Search invariants');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Generate with Gemini' }).click();
   await prediction('80');
@@ -262,6 +270,8 @@ try {
   await waitText('Gap +30 percentage points');
   await waitText('Trace the next search.');
   assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes('Transfer response preserved.'));
+  await page.getByRole('button', { name: 'Go to my learning' }).click();
+  await waitText('Computer Science');
   assert.equal(evaluateCalls, 2);
   assert.deepEqual(runtimeErrors, []);
   console.log('Passed: simulated Gemini browser flow, hidden reference, quota retry, confidence gap and raw-response privacy.');

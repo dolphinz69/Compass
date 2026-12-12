@@ -14,6 +14,7 @@ const input = { source, subject: 'Programming', difficulty: 'Intermediate', focu
 const criterion = { description: 'Identify sorted order', zero: 'No reasoning', one: 'Partial rationale', two: 'Complete rationale' };
 const generation = {
   insufficientMaterial: false,
+  subject: 'Programming',
   questions: dimensions.map(dimension => ({
     dimension, concept: 'Binary search', prompt: 'Question about ' + dimension, sourceQuote: source,
     reasoning: 'Use order to exclude a half', reference: 'Private reference answer', misconceptions: [],
@@ -53,8 +54,30 @@ test('structured generation hides private fields until evaluation against the au
 test('grounding, dimension coverage and insufficient material are checked', async () => {
   await assert.rejects(generateAssessment(input, modelReply({ ...generation, questions: generation.questions.map(q => ({ ...q, sourceQuote: 'Fabricated' })) })), /invalid_model_response/);
   await assert.rejects(generateAssessment(input, modelReply({ ...generation, questions: Array(3).fill(generation.questions[0]) })), /invalid_model_response/);
-  await assert.rejects(generateAssessment(input, modelReply({ insufficientMaterial: true, questions: [] })), /insufficient_material/);
+  await assert.rejects(generateAssessment(input, modelReply({ insufficientMaterial: true, subject: null, questions: [] })), /insufficient_material/);
   await assert.rejects(generateAssessment({ ...input, consent: false }, modelReply(generation)), /invalid_input/);
+});
+
+test('AI infers a subject by default and retains a safe custom subject through evaluation', async () => {
+  const model: StructuredModel = async (_instruction, data, schema) => {
+    assert.equal((data as { subject: string | null }).subject, null);
+    assert.equal((data as { difficulty: string }).difficulty, 'Intermediate');
+    return schema.parse(generation);
+  };
+  const automatic = await generateAssessment({ source, consent: true }, model);
+  assert.equal(automatic.subject, 'Programming');
+  const manual = await generateAssessment({ ...input, subject: ' Digital Humanities ' }, modelReply(generation));
+  assert.equal(manual.subject, 'Digital Humanities');
+  const evaluator: StructuredModel = async (_instruction, data, schema) => {
+    assert.equal((data as { subject: string }).subject, 'Digital Humanities');
+    assert.ok(!JSON.stringify(data).includes(source));
+    return schema.parse({ reviews });
+  };
+  await evaluateAssessment(answerRequest(manual.token), evaluator);
+  await assert.rejects(generateAssessment({ ...input, subject: null }, modelReply({ ...generation, subject: null })), /invalid_model_response/);
+  for (const subject of [' ', 'a'.repeat(101), 'Art\nHistory', 'Art\u202eHistory']) {
+    await assert.rejects(generateAssessment({ ...input, subject }, modelReply(generation)), /invalid_input/);
+  }
 });
 
 test('tampered and expired tokens, duplicate answers, and unknown criterion IDs are rejected', async () => {

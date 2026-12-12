@@ -1,19 +1,23 @@
 import { z } from 'zod';
-import { subjects } from '../shared/contracts';
+import { subjectLabel, subjects } from '../shared/contracts';
 
 const record = z.object({
-  id: z.string(), timestamp: z.string(), mode: z.enum(['ai', 'curated']),
-  subject: z.enum(subjects), version: z.number().int(), scores: z.array(z.number().int().min(0).max(4)).length(3),
+  id: z.string(), timestamp: z.string(),
+  version: z.number().int(), scores: z.array(z.number().int().min(0).max(4)).length(3),
   prediction: z.number().int().min(0).max(100), sample: z.boolean(),
 });
-export type AttemptRecord = z.infer<typeof record>;
+const savedAttempt = z.discriminatedUnion('mode', [
+  record.extend({ mode: z.literal('ai'), subject: subjectLabel }),
+  record.extend({ mode: z.literal('curated'), subject: z.enum(subjects) }),
+]);
+export type AttemptRecord = z.infer<typeof savedAttempt>;
 const key = 'compass.history.v1';
 
 export function readHistory(): AttemptRecord[] {
   const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
   if (!Array.isArray(raw)) return [];
   return raw.flatMap(item => {
-    const result = record.safeParse(item);
+    const result = savedAttempt.safeParse(item);
     return result.success && Number.isFinite(Date.parse(result.data.timestamp)) ? [result.data] : [];
   });
 }

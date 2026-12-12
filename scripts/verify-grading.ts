@@ -10,7 +10,7 @@ async function verify() {
   const pack = curated('Programming');
   // Fixed fixture isolates grading quality from differences between generated questions.
   const fixture: StructuredModel = async (_instruction, _data, schema) => schema.parse({
-    insufficientMaterial: false, questions: pack.questions,
+    insufficientMaterial: false, subject: 'Programming', questions: pack.questions,
   });
   const assessment = await generateAssessment({
     source: pack.source, subject: 'Programming', difficulty: 'Intermediate', focus: '', consent: true,

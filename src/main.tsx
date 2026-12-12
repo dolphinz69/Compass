@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, BookOpen, ChevronDown, CircleHelp, Compass, FileUp, Layers3, LoaderCircle, MoveUpRight, ScanLine } from 'lucide-react';
-import { difficulties, dimensions, limits, practiceScore, subjects, type AssessmentQuestion, type Difficulty, type PublicQuestion, type Review, type Subject } from '../shared/contracts';
+import { difficulties, dimensions, limits, practiceScore, subjectLabel, subjects, type AssessmentQuestion, type Difficulty, type PublicQuestion, type Review, type Subject } from '../shared/contracts';
 import { curated } from './curated';
 import { assessmentRequest } from './client';
 import { readMaterial } from './ingest';
@@ -10,10 +10,13 @@ import { Radar, ScorePanel } from './profile';
 import './style.css';
 
 type Page = 'home' | 'start' | 'confidence' | 'assessment' | 'review' | 'results' | 'dashboard';
-type Attempt = { id: string; subject: Subject; sample: boolean; token?: string; questions: PublicQuestion[] };
+type AttemptSetup = { sample: boolean; questions: PublicQuestion[] } &
+  ({ mode: 'curated'; subject: Subject; token?: never } | { mode: 'ai'; subject: string; token: string });
+type Attempt = AttemptSetup & { id: string };
 type Evaluation = { questions: AssessmentQuestion[]; reviews: Review[]; model?: string };
 const dimensionCopy = ['Put the reasoning into your own words.', 'Find where an assumption or argument breaks.', 'Use the same idea in an unfamiliar situation.'];
 const icons = [BookOpen, ScanLine, Layers3];
+const suggestedSubjects = ['Biology', 'Chemistry', 'Economics', 'History', 'Literature', 'Mathematics', 'Physics', 'Programming'];
 const pageFromHash = (): Page => ({ '#start': 'start', '#dashboard': 'dashboard' }[location.hash] as Page || 'home');
 
 function App() {
@@ -23,7 +26,9 @@ function App() {
   const [accessRequired, setAccessRequired] = useState(false);
   const [accessToken, setAccessToken] = useState('');
   const [subject, setSubject] = useState<Subject>('Programming');
-  const [difficulty, setDifficulty] = useState<Difficulty>('Intermediate');
+  const [aiSubject, setAiSubject] = useState('auto');
+  const [customSubject, setCustomSubject] = useState('');
+  const [difficulty, setDifficulty] = useState<Difficulty | ''>('');
   const [focus, setFocus] = useState('');
   const [source, setSource] = useState('');
   const [consent, setConsent] = useState(false);
@@ -89,8 +94,8 @@ function App() {
     finally { if (current()) setBusy(false); }
   }
 
-  function begin(selected: Subject, questions: PublicQuestion[], sample: boolean, token?: string) {
-    setAttempt({ id: crypto.randomUUID(), subject: selected, questions, sample, token });
+  function begin(setup: AttemptSetup) {
+    setAttempt({ ...setup, id: crypto.randomUUID() });
     setAnswers(['', '', '']); setPrediction(''); setChoice(undefined); setRatings({});
     setEvaluation(undefined); setResult(undefined); setStep(0); setNotice('');
     go('confidence');
@@ -98,10 +103,11 @@ function App() {
   function sample() {
     setMode('curated');
     setSubject('Programming');
-    begin('Programming', curated('Programming').questions.map(({ id, prompt, dimension, concept }) => ({ id, prompt, dimension, concept })), true);
+    startCurated('Programming', true);
   }
-  function startCurated() {
-    begin(subject, curated(subject).questions.map(({ id, prompt, dimension, concept }) => ({ id, prompt, dimension, concept })), false);
+  function startCurated(selected = subject, sample = false) {
+    const questions = curated(selected).questions.map(({ id, prompt, dimension, concept }) => ({ id, prompt, dimension, concept }));
+    begin({ mode: 'curated', subject: selected, questions, sample });
   }
   function loadFile(files: FileList | null) {
     if (busy || !files?.length) return;
@@ -113,19 +119,25 @@ function App() {
       if (current()) { setSource(text); setMaterialName(file.name); }
     }).finally(() => setUploading(false));
   }
+  const selectedAiSubject = aiSubject === 'auto' ? null : aiSubject === 'custom' ? customSubject.trim() : aiSubject;
+  const validAiSubject = selectedAiSubject === null || subjectLabel.safeParse(selectedAiSubject).success;
+
   async function generate() {
+    if (!validAiSubject) return;
     await run(async current => {
-      const generated = await assessmentRequest<{ token: string; questions: PublicQuestion[] }>('generate', { source, subject, difficulty, focus, consent }, accessToken.trim());
-      if (current()) begin(subject, generated.questions, false, generated.token);
+      const generated = await assessmentRequest<{ token: string; subject: string; questions: PublicQuestion[] }>('generate', {
+        source, subject: selectedAiSubject, difficulty: difficulty || undefined, focus, consent,
+      }, accessToken.trim());
+      if (current()) begin({ ...generated, mode: 'ai', sample: false });
     });
   }
 
   function complete(scores: number[], details: Evaluation) {
     if (!attempt) return;
-    const entry: AttemptRecord = {
-      id: attempt.id, timestamp: new Date().toISOString(), subject: attempt.subject, scores,
-      version: 1, mode: attempt.token ? 'ai' : 'curated', prediction: Number(prediction), sample: attempt.sample,
-    };
+    const summary = { id: attempt.id, timestamp: new Date().toISOString(), scores, version: 1, prediction: Number(prediction), sample: attempt.sample };
+    const entry: AttemptRecord = attempt.mode === 'ai'
+      ? { ...summary, mode: 'ai', subject: attempt.subject }
+      : { ...summary, mode: 'curated', subject: attempt.subject };
     setResult(entry);
     setEvaluation(details);
     setNotice('');
@@ -148,7 +160,7 @@ function App() {
     });
   }
 
-  const pack = attempt ? curated(attempt.subject) : undefined;
+  const pack = attempt?.mode === 'curated' ? curated(attempt.subject) : undefined;
   const currentQuestion = attempt?.questions[step];
   const heading = (kicker: string, title: string, description: string) => <header className="page-heading"><p className="eyebrow">{kicker}</p><h1>{title}</h1><p>{description}</p></header>;
   const problem = error && <p className="error" role="alert">{error}</p>;
@@ -191,7 +203,7 @@ function App() {
         </ol></section>
         <section className="wrap paths"><h2>Two ways to practise</h2>
           <div className="mode-grid">
-            <article className="mode-card"><ScanLine size={23} /><h3>AI-powered assessment</h3><p>Upload a text PDF or TXT file, or paste an excerpt. Gemini creates questions from your material and automatically evaluates your written answers against a rubric.</p>
+            <article className="mode-card"><ScanLine size={23} /><h3>AI-powered assessment</h3><p>Bring a text PDF, TXT file or excerpt from any academic discipline. Gemini can detect the subject, create questions from your material, and evaluate your written answers.</p>
               <p className="muted">Requires Gemini and an internet connection.</p></article>
             <article className="mode-card"><BookOpen size={23} /><h3>Curated self-assessment · Offline</h3><p>Choose an authored topic in programming, maths or economics. Compass grades the multiple-choice item and guides you through scoring your own written reasoning.</p>
               <button className="text-action" onClick={sample}>Try the offline binary search sample <ArrowRight size={15} /></button></article>
@@ -208,9 +220,14 @@ function App() {
         </div>
         {mode === 'ai' && aiStatus === 'offline' && <p className="callout status-note">You can prepare an excerpt here. To complete an assessment on this instance, choose curated self-assessment above.</p>}
         <form className="panel stack" onSubmit={e => { e.preventDefault(); if (mode === 'ai') void generate(); else startCurated(); }}>
-          <div className="fields"><label>Subject<select value={subject} onChange={e => setSubject(e.target.value as Subject)} disabled={busy}>{subjects.map(item => <option key={item}>{item}</option>)}</select></label>
-          {mode === 'ai' && <><label>Difficulty<select value={difficulty} onChange={e => setDifficulty(e.target.value as Difficulty)} disabled={busy}>{difficulties.map(item => <option key={item}>{item}</option>)}</select></label><label>Focus area <small>Optional</small><input value={focus} maxLength={160} onChange={e => setFocus(e.target.value)} placeholder="e.g. Boundary conditions" disabled={busy} /></label></>}</div>
+          <div className="fields">{mode === 'ai'
+            ? <label>Subject<select aria-label="Subject" value={aiSubject} onChange={e => setAiSubject(e.target.value)} disabled={busy}>
+                <option value="auto">Detect automatically</option>{suggestedSubjects.map(item => <option key={item}>{item}</option>)}<option value="custom">Enter a custom subject</option>
+              </select></label>
+            : <label>Subject<select aria-label="Subject" value={subject} onChange={e => setSubject(e.target.value as Subject)} disabled={busy}>{subjects.map(item => <option key={item}>{item}</option>)}</select></label>}
+          {mode === 'ai' && <><label>Difficulty<select value={difficulty} onChange={e => setDifficulty(e.target.value as Difficulty | '')} disabled={busy}><option value="">Default · Intermediate</option>{difficulties.map(item => <option key={item}>{item}</option>)}</select></label><label>Focus area <small>Optional</small><input value={focus} maxLength={160} onChange={e => setFocus(e.target.value)} placeholder="e.g. Evidence and assumptions" disabled={busy} /></label></>}</div>
           {mode === 'ai' ? <>
+            {aiSubject === 'custom' && <label>Custom subject <small>Use a discipline name without personal or course identifiers.</small><input required maxLength={limits.subject} value={customSubject} onChange={e => setCustomSubject(e.target.value)} placeholder="e.g. Environmental History" disabled={busy} /></label>}
             <label className={'file-control' + (dragging ? ' dragging' : '')}
               onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = busy ? 'none' : 'copy'; if (!busy) setDragging(true); } }}
               onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
@@ -230,13 +247,13 @@ function App() {
           </> : <div className="callout"><strong>{curated(subject).topic}</strong><p>{curated(subject).source}</p><p>Three authored questions. Objective grading and guided self-assessment run locally.</p></div>}
           {problem}
           {busy && <div className="loading-note" role="status"><LoaderCircle size={21} aria-hidden="true" /><span><strong>{uploading ? 'Reading your document locally' : 'Building your assessment with Gemini'}</strong><small>{uploading ? 'Your file stays in this browser.' : 'Compass is grounding one Explain, Challenge and Transfer question in your excerpt.'}</small></span></div>}
-          <div className="actions"><button className="button" disabled={busy || (mode === 'ai' && (aiStatus !== 'configured' || (accessRequired && !/^[a-f0-9]{64}$/i.test(accessToken)) || !consent || !source.trim() || source.length > limits.source))}>{busy ? (uploading ? 'Reading document…' : 'Generating questions…') : mode === 'ai' ? 'Generate with Gemini' : 'Start curated practice'} <ArrowRight size={17} /></button>
+          <div className="actions"><button className="button" disabled={busy || (mode === 'ai' && (aiStatus !== 'configured' || !validAiSubject || (accessRequired && !/^[a-f0-9]{64}$/i.test(accessToken)) || !consent || !source.trim() || source.length > limits.source))}>{busy ? (uploading ? 'Reading document…' : 'Generating questions…') : mode === 'ai' ? 'Generate with Gemini' : 'Start curated practice'} <ArrowRight size={17} /></button>
           {error && mode === 'ai' && <button className="button subtle" type="button" onClick={() => changeMode('curated')}>Choose curated practice</button>}</div>
         </form>
       </>}
 
       {page === 'confidence' && attempt && <>
-        {heading(attempt.token ? 'Generated from your material' : attempt.sample ? 'Curated sample' : 'Curated practice', 'How do you expect to do?', 'Predict the overall percentage you expect to earn across all three questions.')}
+        {heading(attempt.token ? 'Generated from your material · ' + attempt.subject : attempt.sample ? 'Curated sample' : 'Curated practice', 'How do you expect to do?', 'Predict the overall percentage you expect to earn across all three questions.')}
         <form className="panel stack" onSubmit={e => { e.preventDefault(); go('assessment'); }}>
           {!attempt.token && pack && <div className="callout"><strong>{pack.topic}</strong><p>{pack.source}</p></div>}
           <label>My predicted score (%)<input className="prediction" type="number" min="0" max="100" step="1" required placeholder="0–100" value={prediction} onChange={e => setPrediction(e.target.value)} /></label>
