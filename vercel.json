@@ -1,0 +1,1 @@
+{"rewrites":[{"source":"/((?!api/|assets/).*)","destination":"/index.html"}],"functions":{"api/assessments/*.ts":{"maxDuration":60}}}

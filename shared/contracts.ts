@@ -1,0 +1,59 @@
+import { z } from 'zod';
+
+export const dimensions = ['Explain', 'Challenge', 'Transfer'] as const;
+export const subjects = ['Programming', 'Mathematics', 'Economics'] as const;
+export const difficulties = ['Foundational', 'Intermediate', 'Advanced'] as const;
+export const limits = { file: 10 * 1024 * 1024, pages: 40, source: 20_000, answer: 4_000 };
+export const defaultModel = 'gemini-3.5-flash-lite';
+
+const line = (max: number) => z.string().trim().min(1).max(max);
+const material = (max: number) => z.string().max(max).refine(text => text.trim().length > 0);
+export const generateInput = z.strictObject({
+  source: material(limits.source),
+  subject: z.enum(subjects),
+  difficulty: z.enum(difficulties),
+  focus: z.string().trim().max(160),
+  consent: z.literal(true),
+});
+export const evaluateInput = z.strictObject({
+  token: line(80_000),
+  answers: z.array(z.strictObject({ id: line(30), text: material(limits.answer) })).length(3),
+  consent: z.literal(true),
+});
+const criterion = z.object({
+  description: line(235), zero: line(235), one: line(235), two: line(235),
+});
+const generatedQuestion = z.object({
+  dimension: z.enum(dimensions), prompt: line(900), concept: line(100), sourceQuote: line(300),
+  reasoning: line(550), reference: line(850), misconceptions: z.array(line(200)).max(3),
+  criteria: z.array(criterion).length(2),
+});
+export const generated = z.object({
+  insufficientMaterial: z.boolean(), questions: z.array(generatedQuestion).max(3),
+});
+export const evaluated = z.object({
+  reviews: z.array(z.object({
+    id: line(30),
+    criteria: z.array(z.object({
+      id: line(30), score: z.number().int().min(0).max(2), explanation: line(440),
+      quote: z.string().max(220),
+    })).length(2),
+    evidence: line(440), missing: line(440), misconceptions: z.array(line(220)).max(3),
+    feedback: line(500), practice: line(500),
+  })).length(3),
+});
+
+export type Generation = z.infer<typeof generated>;
+export type AssessmentQuestion = Omit<Generation['questions'][number], 'criteria'> & {
+  id: string; criteria: (z.infer<typeof criterion> & { id: string })[];
+};
+export type PublicQuestion = Pick<AssessmentQuestion, 'id' | 'dimension' | 'prompt' | 'concept'>;
+export type Review = z.infer<typeof evaluated>['reviews'][number];
+export type Subject = typeof subjects[number];
+export type Difficulty = typeof difficulties[number];
+
+export function practiceScore(scores: number[]) {
+  return Math.round(100 * scores.reduce((sum, score) => sum + score, 0) / 12);
+}
+
+

@@ -1,0 +1,33 @@
+{
+  "name": "compass",
+  "version": "1.0.0",
+  "description": "Explain, Challenge and Transfer practice for independent learning",
+  "scripts": {
+    "test": "tsx --test scripts/*.test.ts",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "verify:gemini": "node --env-file-if-exists=.env.local --import tsx scripts/verify-gemini.ts",
+    "test:browser": "tsx scripts/browser.ts",
+    "verify:grading": "node --env-file-if-exists=.env.local --import tsx scripts/verify-grading.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "lucide-react": "^1.91.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "private": true
+}
